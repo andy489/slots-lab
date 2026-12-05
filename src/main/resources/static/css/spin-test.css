@@ -87,6 +87,7 @@
 .spin-screen-cell.wild    { border-color: var(--accent);              color: var(--accent);              background: var(--accent-dim); }
 .spin-screen-cell.scatter { border-color: hsl(270,70%,65%);           color: hsl(270,70%,65%);           background: hsla(270,70%,65%,.12); }
 .spin-screen-cell.mask    { border-color: transparent; background: var(--surface1); opacity: 0.35; cursor: default; }
+.spin-screen-cell.win     { border-color: hsl(140,60%,50%); color: hsl(140,60%,50%); background: hsla(140,60%,50%,.13); font-weight: 700; }
 
 /* ── Payout table ── */
 .spin-payout-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }

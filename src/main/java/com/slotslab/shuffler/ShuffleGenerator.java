@@ -13,7 +13,7 @@ import java.util.StringJoiner;
 import java.util.TreeMap;
 
 public class ShuffleGenerator {
-    private static final int RETRIES = 8;
+    private static final int RETRIES = 20;
 
     public static String generateStackedReels(ReelSetsCollectionData collection) {
         var sb = new StringBuilder("\n[\n");

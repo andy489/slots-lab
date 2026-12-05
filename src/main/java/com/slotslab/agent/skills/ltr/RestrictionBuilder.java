@@ -37,7 +37,7 @@ public class RestrictionBuilder {
         for (int i = 1; i <= n; i++) sizes.add(i);
         List<Double> chanceList = new ArrayList<>(n);
         for (double c : chances) chanceList.add(c);
-        return new Restriction(sizes, chanceList, 1);
+        return new Restriction(sizes, chanceList, 1, null);
     }
 
     /** Bell-shaped base vector peaked near the middle index, sums to 100. */

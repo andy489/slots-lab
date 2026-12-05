@@ -103,6 +103,44 @@
 }
 .dist-input { width: 70px !important; }
 
+/* ── Symbol stacks (per-symbol stack overrides) ── */
+.sym-stacks-section {
+  border-top: 1px dashed var(--border);
+  margin-top: 0.3rem;
+  padding-top: 0.4rem;
+}
+.sym-stacks-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.3rem;
+}
+.sym-stacks-label {
+  font-size: 0.68rem;
+  color: var(--text3);
+  font-weight: 500;
+}
+.sym-stacks-hint {
+  font-size: 0.62rem;
+  color: var(--text4, var(--text3));
+  font-weight: 400;
+  opacity: 0.75;
+}
+.sym-stacks-list { display: flex; flex-direction: column; gap: 0.3rem; }
+.sym-stack-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.sym-stack-row .sym-stack-ids    { width: 90px; flex-shrink: 0; }
+.sym-stack-row .sym-stack-sizes  { flex: 1; }
+.sym-stack-row .sym-stack-chances { flex: 1; }
+.sym-stack-row .sym-stack-dist   { width: 60px; flex-shrink: 0; }
+.sym-stack-row input {
+  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-size: 0.75rem;
+}
+
 /* ── CodeMirror JSON editor (replaces textarea in JSON mode) ── */
 #reel-json-editor {
   flex: 1;

@@ -18,9 +18,19 @@ const cmOpts = {
   indentUnit: 2,
   tabSize: 2,
 };
-const genOutput      = CodeMirror.fromTextArea(document.getElementById('gen-output'),        { ...cmOpts, readOnly: true });
+const genOutput      = CodeMirror.fromTextArea(document.getElementById('gen-output'),        { ...cmOpts });
 const convInput      = CodeMirror.fromTextArea(document.getElementById('conv-input'),        { ...cmOpts });
 const convOutput     = CodeMirror.fromTextArea(document.getElementById('conv-output'),       { ...cmOpts, readOnly: true });
+
+// Sync _latestReelSets whenever the user edits the generate result directly
+let _genOutputEditTimer = null;
+genOutput.on('change', () => {
+  clearTimeout(_genOutputEditTimer);
+  _genOutputEditTimer = setTimeout(() => {
+    const raw = genOutput.getValue().trim();
+    if (raw) storeGeneratedReels(raw);
+  }, 400);
+});
 
 /* ── Reel Set Form Builder ── */
 let reelSetCounter = 0;
@@ -865,10 +875,13 @@ function restoreRtpForm(payload) {
   updateLineCount();
   // Contacts interval sets
   document.getElementById('interval-sets-container').innerHTML = '';
+  document.getElementById('clusters-interval-sets-container').innerHTML = '';
+  const _restoreStrategy = payload.strategy || document.getElementById('rtp-strategy')?.value;
+  const _forClusters = _restoreStrategy === 'CLUSTERS';
   const setsToRestore = payload.contactsIntervalSets || payload.scattersPaytable
     ? (payload.contactsIntervalSets || [{ name: 'default', intervals: payload.scattersPaytable || [] }])
     : [];
-  setsToRestore.forEach(s => addIntervalSet(s.name, s.intervals || []));
+  setsToRestore.forEach(s => addIntervalSet(s.name, s.intervals || [], _forClusters));
   // Symbols
   document.getElementById('rtp-symbol-rows').innerHTML = '';
   _symRowCounter = 0;
@@ -1923,14 +1936,15 @@ function collectRtpRequest() {
   if (isNaN(screenWidth)  || screenWidth  < 1) errors.push('Screen width must be >= 1');
   if (isNaN(screenHeight) || screenHeight < 1) errors.push('Screen height must be >= 1');
   if (isNaN(minMatch) || minMatch < 1) errors.push('Min Match must be >= 1');
-  if (!isNaN(minMatch) && !isNaN(screenWidth) && minMatch > screenWidth)
-    errors.push('Min Match (' + minMatch + ') cannot exceed screen width (' + screenWidth + ')');
 
   // Line definitions — three-pass validation: format → positions → duplicates
   // WAYS and SCATTERS strategies do not use paylines — skip line validation entirely
   const lineRows = document.querySelectorAll('.rtp-line-row');
   const _strategyForLineCheck = document.getElementById('rtp-strategy').value;
-  const isWays = _strategyForLineCheck === 'WAYS' || _strategyForLineCheck === 'SCATTERS';
+  const _isScreenWideStrat = _strategyForLineCheck === 'SCATTERS' || _strategyForLineCheck === 'CLUSTERS';
+  const isWays = _strategyForLineCheck === 'WAYS' || _strategyForLineCheck === 'MEGAWAYS' || _strategyForLineCheck === 'SCATTERS' || _strategyForLineCheck === 'CLUSTERS';
+  if (!isNaN(minMatch) && !isNaN(screenWidth) && !_isScreenWideStrat && minMatch > screenWidth)
+    errors.push('Min Match (' + minMatch + ') cannot exceed screen width (' + screenWidth + ')');
   if (!isWays && lineRows.length === 0) errors.push('At least one line definition is required');
   const lineDefinitions = [];
   const parsedLines = [];   // store per-row parse results for later passes

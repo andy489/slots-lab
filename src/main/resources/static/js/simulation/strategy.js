@@ -82,9 +82,17 @@ function onStrategyChange() {
   document.querySelectorAll('.rtp-sym-row').forEach(row => {
     const typeSel = row.querySelector('select');
     const setSel = row.querySelector('.rtp-interval-set-sel');
-    const isWild = typeSel && typeSel.value === 'WILD';
-    const isScatter = typeSel && typeSel.value === 'SCATTER';
+    let isWild = typeSel && typeSel.value === 'WILD';
+    let isScatter = typeSel && typeSel.value === 'SCATTER';
     const ptInput = row.querySelector('.rtp-paytable-input');
+
+    // For contact strategies, SCATTER and WILD types are not valid — reset them to NORMAL
+    if (isContactsLike && typeSel && (isScatter || isWild)) {
+      typeSel.value = 'NORMAL';
+      onSymbolTypeChange(typeSel);
+      isWild = false;
+      isScatter = false;
+    }
 
     if ((isScatter || (isWild && (isContactsLike || isWays || isMegaways))) && ptInput) {
       ptInput.disabled = true;
@@ -377,8 +385,8 @@ function addScatterInterval(card, from, to) {
     '<label style="font-size:0.72rem;opacity:0.7;min-width:1rem">to</label>' +
     '<input type="number" class="scatter-to" min="1" placeholder="5" style="width:2.6rem;text-align:center" title="Max contacts (1 – reels × rows = ' + maxContacts + ')" oninput="validateIntervalField(this)" onblur="validateIntervalField(this)"/>' +
     '<button class="icon-btn remove" title="Remove interval" style="margin-left:0.2rem" onclick="this.closest(\'.scatter-interval-row\').remove();refreshIntervalSetDropdowns();const w=parseInt(document.getElementById(\'rtp-screen-width\').value)||5,m=parseInt(document.getElementById(\'rtp-min-match\').value)||3;updatePaytablePlaceholders(w,m);">✕</button>';
-  if (from !== undefined && from !== null) row.querySelector('.scatter-from').placeholder = from;
-  if (to   !== undefined && to   !== null) row.querySelector('.scatter-to').placeholder   = to;
+  if (from !== undefined && from !== null) { row.querySelector('.scatter-from').value = from; row.querySelector('.scatter-from').placeholder = from; }
+  if (to   !== undefined && to   !== null) { row.querySelector('.scatter-to').value   = to;   row.querySelector('.scatter-to').placeholder   = to; }
   rowsDiv.appendChild(row);
   const m = parseInt(document.getElementById('rtp-min-match').value) || 3;
   updatePaytablePlaceholders(w, m);

@@ -109,6 +109,8 @@ function removeRow(rowId, containerId) {
 }
 
 let restrictionCounter = 0;
+let symStackCounter = 0;
+
 function addRestriction(containerId, data, scroll) {
   const ri = restrictionCounter++;
   const container = document.getElementById(containerId);
@@ -120,6 +122,7 @@ function addRestriction(containerId, data, scroll) {
   const stacks  = (data && data.stackSizes)   ? data.stackSizes.join(', ')   : '';
   const chances = (data && data.stackChances) ? data.stackChances.join(', ') : '';
   const dist    = (data && data.minDistance  != null) ? data.minDistance : '';
+  const symStacksId = 'restr-' + ri + '-symstacks';
 
   card.innerHTML = `
     <div class="restriction-header">
@@ -134,21 +137,56 @@ function addRestriction(containerId, data, scroll) {
     <div class="restriction-body">
       <div class="restriction-row">
         <span class="restriction-row-label">stackSizes</span>
-        <input type="text" class="array-input" value="${stacks}" placeholder="1, 2, 3"/>
+        <input type="text" class="array-input restr-stack-sizes" value="${stacks}" placeholder="1, 2, 3"/>
       </div>
       <div class="restriction-row">
         <span class="restriction-row-label">stackChances</span>
-        <input type="text" class="array-input" value="${chances}" placeholder="50, 30, 20"/>
+        <input type="text" class="array-input restr-stack-chances" value="${chances}" placeholder="50, 30, 20"/>
       </div>
       <div class="restriction-row">
         <span class="restriction-row-label">minDistance</span>
-        <input type="text" class="array-input dist-input" value="${dist}" placeholder="1"/>
+        <input type="text" class="array-input dist-input restr-min-dist" value="${dist}" placeholder="1"/>
+      </div>
+      <div class="sym-stacks-section">
+        <div class="sym-stacks-header">
+          <span class="sym-stacks-label">symbolStacks <span class="sym-stacks-hint">(optional — per-symbol overrides)</span></span>
+          <button class="icon-btn add" onclick="addSymbolStack('${symStacksId}')" title="Add symbol stack override">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+        </div>
+        <div class="sym-stacks-list" id="${symStacksId}"></div>
       </div>
     </div>
   `;
   container.appendChild(card);
+  if (data && data.symbolStacks && data.symbolStacks.length > 0) {
+    data.symbolStacks.forEach(ss => addSymbolStack(symStacksId, ss));
+  }
   if (scroll) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   renumberRestrictions(containerId);
+}
+
+function addSymbolStack(containerId, data) {
+  const si = symStackCounter++;
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  const row = document.createElement('div');
+  row.className = 'sym-stack-row';
+  row.id = 'symstack-' + si;
+  const ids     = (data && data.symbolIds)    ? data.symbolIds.join(', ')    : '';
+  const sizes   = (data && data.stackSizes)   ? data.stackSizes.join(', ')   : '';
+  const chances = (data && data.stackChances) ? data.stackChances.join(', ') : '';
+  const dist    = (data && data.minDistance  != null) ? data.minDistance : '';
+  row.innerHTML = `
+    <input type="text" class="array-input sym-stack-ids"     value="${ids}"   placeholder="symbolIds e.g. 9"/>
+    <input type="text" class="array-input sym-stack-sizes"   value="${sizes}" placeholder="sizes e.g. 1,2"/>
+    <input type="text" class="array-input sym-stack-chances" value="${chances}" placeholder="chances e.g. 50,50"/>
+    <input type="text" class="array-input sym-stack-dist"    value="${dist}"  placeholder="dist (opt)"/>
+    <button class="icon-btn danger" onclick="document.getElementById('symstack-${si}').remove()" title="Remove">
+      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M9 6V4h6v2"/></svg>
+    </button>
+  `;
+  container.appendChild(row);
 }
 
 function renumberRestrictions(containerId) {
@@ -404,15 +442,23 @@ function _buildConfigFromForm() {
     });
 
     const restrictions = Array.from(card.querySelectorAll('.restrictions-list .restriction-card')).map(rc => {
-      const inputs = rc.querySelectorAll('input');
-      const stacksRaw  = inputs[0].value.trim() || inputs[0].placeholder;
-      const chancesRaw = inputs[1].value.trim() || inputs[1].placeholder;
-      const distRaw    = inputs[2].value.trim()  || inputs[2].placeholder || '1';
-      return {
-        stackSizes:   parseNumArray(stacksRaw),
-        stackChances: parseNumArray(chancesRaw),
-        minDistance:  parseInt(distRaw) || 1
-      };
+      const stackSizes   = parseNumArray(rc.querySelector('.restr-stack-sizes').value.trim()   || rc.querySelector('.restr-stack-sizes').placeholder);
+      const stackChances = parseNumArray(rc.querySelector('.restr-stack-chances').value.trim() || rc.querySelector('.restr-stack-chances').placeholder);
+      const distRaw      = rc.querySelector('.restr-min-dist').value.trim() || rc.querySelector('.restr-min-dist').placeholder || '1';
+      const symbolStacks = Array.from(rc.querySelectorAll('.sym-stack-row')).map(sr => {
+        const symIds  = parseNumArray(sr.querySelector('.sym-stack-ids').value.trim()).map(Math.round);
+        const szs     = parseNumArray(sr.querySelector('.sym-stack-sizes').value.trim());
+        const chcs    = parseNumArray(sr.querySelector('.sym-stack-chances').value.trim());
+        const distRaw = sr.querySelector('.sym-stack-dist').value.trim();
+        const ss = { symbolIds: symIds };
+        if (szs.length > 0)  ss.stackSizes   = szs;
+        if (chcs.length > 0) ss.stackChances = chcs;
+        if (distRaw !== '')  ss.minDistance  = parseInt(distRaw);
+        return ss;
+      }).filter(ss => ss.symbolIds.length > 0);
+      const r = { stackSizes, stackChances, minDistance: parseInt(distRaw) || 1 };
+      if (symbolStacks.length > 0) r.symbolStacks = symbolStacks;
+      return r;
     });
 
     const idx = reelSets.length + 1;
@@ -508,10 +554,9 @@ function validateConfig() {
     }
 
     restrCards.forEach((rc, ri) => {
-      const inputs = rc.querySelectorAll('input');
-      const stacksEl   = inputs[0];
-      const chancesEl  = inputs[1];
-      const distEl     = inputs[2];
+      const stacksEl   = rc.querySelector('.restr-stack-sizes');
+      const chancesEl  = rc.querySelector('.restr-stack-chances');
+      const distEl     = rc.querySelector('.restr-min-dist');
 
       const stacks  = parseNumArray(stacksEl.value.trim()  || stacksEl.placeholder);
       const chances = parseNumArray(chancesEl.value.trim() || chancesEl.placeholder);
@@ -541,6 +586,30 @@ function validateConfig() {
       if (isNaN(dist) || dist < 0) {
         errors.push(markError(distEl, t('gen.reel_set_label') + si + ' ' + t('gen.restriction_label') + (ri+1) + ': ' + t('gen.min_dist_gte0')));
       }
+
+      rc.querySelectorAll('.sym-stack-row').forEach((sr, ssi) => {
+        const ssLabel = t('gen.reel_set_label') + si + ' ' + t('gen.restriction_label') + (ri+1) + ' symStack#' + (ssi+1) + ': ';
+        const idsEl      = sr.querySelector('.sym-stack-ids');
+        const sizesEl    = sr.querySelector('.sym-stack-sizes');
+        const chancesEl2 = sr.querySelector('.sym-stack-chances');
+        const distEl2    = sr.querySelector('.sym-stack-dist');
+        const ids  = parseNumArray(idsEl.value.trim());
+        const szs  = parseNumArray(sizesEl.value.trim());
+        const chcs = parseNumArray(chancesEl2.value.trim());
+        if (ids.length === 0) errors.push(markError(idsEl, ssLabel + 'symbolIds cannot be empty'));
+        if (szs.length > 0) {
+          if (szs.some(isNaN) || szs.some(n => n <= 0)) errors.push(markError(sizesEl, ssLabel + t('gen.stack_sizes_positive')));
+        }
+        if (chcs.length > 0) {
+          const s = chcs.reduce((a, b) => a + b, 0);
+          if (Math.abs(s - 100) > 0.05) errors.push(markError(chancesEl2, ssLabel + t('gen.stack_chances_sum100') + ' (current: ' + s.toFixed(1) + ')'));
+        }
+        if (szs.length > 0 && chcs.length > 0 && szs.length !== chcs.length) errors.push(markError(chancesEl2, ssLabel + t('gen.stack_equal_length')));
+        if (distEl2 && distEl2.value.trim() !== '') {
+          const d = parseInt(distEl2.value.trim());
+          if (isNaN(d) || d < 0) errors.push(markError(distEl2, ssLabel + t('gen.min_dist_gte0')));
+        }
+      });
     });
   });
 

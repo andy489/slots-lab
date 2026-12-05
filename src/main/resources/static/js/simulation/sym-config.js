@@ -64,9 +64,15 @@ function addSymbolRow(symbolId) {
   if (SYM_DEFAULTS[id]) {
     const def = SYM_DEFAULTS[id];
     const sel = row.querySelector('select');
-    sel.value = def.type;
+    const _curStrat = document.getElementById('rtp-strategy')?.value;
+    const _isContactStrat = _curStrat === 'SCATTERS' || _curStrat === 'CLUSTERS';
+    // For scatter/cluster strategies all symbols default to NORMAL — ignore type defaults that
+    // would assign SCATTER or WILD to low-numbered symbol IDs.
+    const effectiveType = (_isContactStrat && (def.type === 'SCATTER' || def.type === 'WILD'))
+      ? 'NORMAL' : def.type;
+    sel.value = effectiveType;
     onSymbolTypeChange(sel);
-    if (def.agg) {
+    if (def.agg && effectiveType === 'WILD') {
       const aggSel = row.querySelector('.rtp-wild-agg');
       if (aggSel) {
         aggSel.value = def.agg;

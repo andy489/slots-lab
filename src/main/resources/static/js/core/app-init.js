@@ -35,6 +35,16 @@ const r1 = [1,2,3,1,2,2,2,4], r2 = [2,3,1,2,3], r3 = [3,1,2,3,1];
 convInput.setValue(prettyCompact([{ setName: 'ReelSet#0', reelSet: [r1, r2, r3] }]));
 setTimeout(() => { genOutput.refresh(); convInput.refresh(); convOutput.refresh(); }, 0);
 
+/* Sync _latestReelSets whenever the user edits the generate result directly */
+let _genOutputEditTimer = null;
+genOutput.on('change', () => {
+  clearTimeout(_genOutputEditTimer);
+  _genOutputEditTimer = setTimeout(() => {
+    const raw = genOutput.getValue().trim();
+    if (raw) storeGeneratedReels(raw);
+  }, 400);
+});
+
 /* Escape key closes modals */
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeInfo(); } });
 

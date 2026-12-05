@@ -19,6 +19,6 @@ const cmOpts = {
   indentUnit: 2,
   tabSize: 2,
 };
-const genOutput      = CodeMirror.fromTextArea(document.getElementById('gen-output'),        { ...cmOpts, readOnly: true });
+const genOutput      = CodeMirror.fromTextArea(document.getElementById('gen-output'),        { ...cmOpts });
 const convInput      = CodeMirror.fromTextArea(document.getElementById('conv-input'),        { ...cmOpts });
 const convOutput     = CodeMirror.fromTextArea(document.getElementById('conv-output'),       { ...cmOpts, readOnly: true });

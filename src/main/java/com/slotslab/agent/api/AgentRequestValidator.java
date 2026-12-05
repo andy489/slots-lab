@@ -61,7 +61,8 @@ public class AgentRequestValidator {
             errors.add("parameters.symsPerReel must be 16–512");
         if (symsPerReelDelta < 0 || (symsPerReel > 0 && symsPerReelDelta >= symsPerReel))
             errors.add("parameters.symsPerReelDelta must be ≥ 0 and < symsPerReel");
-        if (screenWidth > 0 && minMatch > screenWidth)
+        boolean isScreenWideStrategy = "SCATTERS".equals(strategy) || "CLUSTERS".equals(strategy);
+        if (screenWidth > 0 && !isScreenWideStrategy && minMatch > screenWidth)
             errors.add("parameters.minMatch (" + minMatch + ") cannot exceed screenWidth (" + screenWidth + ")");
         if (maxIterations < 1 || maxIterations > 50)
             errors.add("parameters.maxIterations must be 1–50");

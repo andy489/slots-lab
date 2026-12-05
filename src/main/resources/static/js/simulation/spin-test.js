@@ -56,7 +56,8 @@ function buildSpinTestPayload() {
   document.querySelectorAll('.rtp-sym-row').forEach(row => {
     const symId  = parseInt(row.dataset.symId);
     const type   = row.querySelector('select').value;
-    const ptRaw  = (row.querySelector('input[type=text]').value.trim() || row.querySelector('input[type=text]').placeholder.trim()).replace(/^n\/a$/i, '');
+    const _ptInp = row.querySelector('.rtp-paytable-input');
+    const ptRaw  = (_ptInp ? (_ptInp.value.trim() || _ptInp.placeholder.trim()) : '').replace(/^n\/a$/i, '');
     const paytable = ptRaw ? ptRaw.split(',').map(s => parseFloat(s.trim())) : [];
     const wildMult = parseFloat(row.querySelector('.rtp-wild-mult')?.value) || 1.0;
     const wildAgg  = row.querySelector('.rtp-wild-agg')?.value || 'ADD';
@@ -185,26 +186,78 @@ function renderSpinTestResults(container, spins, payload) {
     const setLabel = spin.reelSetIndex >= 0 ? `${t('spin.reel_set')}${spin.reelSetIndex}` : t('spin.fixed_screen_label');
     const stopsStr = spin.reelsStopPositions && spin.reelsStopPositions.length > 0 ? `[${spin.reelsStopPositions.join(', ')}]` : '—';
     const totalWin = (spin.payoutData || []).reduce((s, e) => s + e.winAmount, 0);
-    const screenHtml = (spin.screen || []).map(col => {
-      const cells = col.map(sym => {
+
+    const isWaysWrapper    = w => w._className && w._className.includes('WayLinesDto');
+    const isScatterWrapper = w => w._className && w._className.includes('ContactsDto');
+
+    // Collect winning 1-dim positions (reel * screenHeight + row) for screen highlighting.
+    // For lines/ways: gather from linePositions / ways fields; for scatters: use contact1DimPos.
+    const winPosSet = new Set();
+    (spin.payoutData || []).forEach(wrapper => {
+      if (isScatterWrapper(wrapper)) {
+        (wrapper.contacts || []).forEach(c => {
+          (c.contact1DimPos || []).forEach(p => winPosSet.add(p));
+        });
+      } else if (isWaysWrapper(wrapper)) {
+        (wrapper.wayLines || []).forEach(e => {
+          (e.ways || []).forEach(p => winPosSet.add(p));
+        });
+      } else {
+        (wrapper.lines || []).forEach(e => {
+          (e.linePositions || []).forEach(p => winPosSet.add(p));
+        });
+      }
+    });
+
+    const reelCount = (spin.screen || []).length;
+    const screenHtml = (spin.screen || []).map((col, r) => {
+      const cells = col.map((sym, row) => {
         const isWild    = wildIds.has(sym);
         const isScatter = scatterIds.has(sym);
         const isMask    = sym === 0;
-        const cls = isMask ? ' mask' : isWild ? ' wild' : isScatter ? ' scatter' : '';
+        // 1-dim pos: same encoding as extract1DimPos in ScattersEvaluator: reelCount * row + reel
+        const isWin     = winPosSet.has(reelCount * row + r);
+        let cls = isMask ? ' mask' : isWild ? ' wild' : isScatter ? ' scatter' : '';
+        if (isWin) cls += ' win';
         return `<div class="spin-screen-cell${cls}">${isMask ? '' : sym}</div>`;
       }).join('');
       return `<div class="spin-screen-col">${cells}</div>`;
     }).join('');
+
     let payoutHtml;
     if (!spin.payoutData || spin.payoutData.length === 0) {
       payoutHtml = `<span class="spin-no-win">${t('spin.no_win')}</span>`;
     } else {
-      const isWaysWrapper = w => w._className && w._className.includes('WayLinesDto');
-      const rows = spin.payoutData.flatMap(wrapper => {
-        if (isWaysWrapper(wrapper)) {
+      const hasWays     = spin.payoutData.some(isWaysWrapper);
+      const hasScatters = spin.payoutData.some(isScatterWrapper);
+      let headers, rows;
+      if (hasScatters) {
+        headers = `<tr><th>${t('spin.col_contact_id')}</th><th>${t('spin.col_match')}</th><th>${t('spin.col_start_reel')}</th><th>${t('spin.col_start_row')}</th><th>${t('spin.col_tile_id')}</th><th>${t('spin.col_positions')}</th><th>${t('spin.col_symbols')}</th><th>${t('spin.col_multiplier')}</th><th>${t('spin.col_win')}</th></tr>`;
+        rows = spin.payoutData.flatMap(wrapper => {
+          if (!isScatterWrapper(wrapper)) return [];
+          return (wrapper.contacts || []).map(e => {
+            const pos  = e.contact1DimPos  ? `[${e.contact1DimPos.join(', ')}]`  : '—';
+            const syms = e.contact1DimSym  ? `[${e.contact1DimSym.join(', ')}]`  : '—';
+            return `<tr>
+              <td>${e.floatId}</td>
+              <td>${e.contactSize}</td>
+              <td>${e.contactStartReel}</td>
+              <td>${e.contactStartRow}</td>
+              <td>${e.payoutSymbolId}</td>
+              <td>${pos}</td>
+              <td>${syms}</td>
+              <td>${e.localMultiplier.toFixed(2)}</td>
+              <td style="color:var(--success);font-weight:700">${e.winAmount.toFixed(2)}</td>
+            </tr>`;
+          });
+        }).join('');
+      } else if (hasWays) {
+        headers = `<tr><th>${t('spin.col_line_id')}</th><th>${t('spin.col_match')}</th><th>${t('spin.col_line_size')}</th><th>${t('spin.col_start_reel')}</th><th>${t('spin.col_tile_id')}</th><th>${t('spin.col_ways')}</th><th>${t('spin.col_ways_mult')}</th><th>${t('spin.col_simple_lines')}</th><th>${t('spin.col_win')}</th></tr>`;
+        rows = spin.payoutData.flatMap(wrapper => {
+          if (!isWaysWrapper(wrapper)) return [];
           return (wrapper.wayLines || []).map(e => {
-            const ways        = e.ways        ? `[${e.ways.join(', ')}]`                 : '—';
-            const waysWithMul = e.waysWithWaysMultipliers ? `[${e.waysWithWaysMultipliers.join(', ')}]` : '—';
+            const ways        = e.ways                    ? `[${e.ways.join(', ')}]`                           : '—';
+            const waysWithMul = e.waysWithWaysMultipliers ? `[${e.waysWithWaysMultipliers.join(', ')}]`         : '—';
             return `<tr>
               <td>${e.floatId}</td>
               <td>WAYS</td>
@@ -217,27 +270,27 @@ function renderSpinTestResults(container, spins, payload) {
               <td style="color:var(--success);font-weight:700">${e.winAmount.toFixed(2)}</td>
             </tr>`;
           });
-        }
-        return (wrapper.lines || []).map(e => {
-          const lineDef = e.lineDefinition ? `[${e.lineDefinition.join(', ')}]` : '—';
-          const lineSymbols = e.lineSymbols ? `[${e.lineSymbols.join(', ')}]` : '—';
-          return `<tr>
-            <td>${e.lineId}</td>
-            <td>${e.matchType}</td>
-            <td>${e.lineSize}</td>
-            <td>${e.lineStart}</td>
-            <td>${e.payoutSymbolId}</td>
-            <td>${lineDef}</td>
-            <td>${lineSymbols}</td>
-            <td>${e.lineMultiplier}</td>
-            <td style="color:var(--success);font-weight:700">${e.winAmount.toFixed(2)}</td>
-          </tr>`;
-        });
-      }).join('');
-      const hasWays = spin.payoutData.some(isWaysWrapper);
-      const headers = hasWays
-        ? `<tr><th>${t('spin.col_line_id')}</th><th>${t('spin.col_match')}</th><th>${t('spin.col_line_size')}</th><th>${t('spin.col_start_reel')}</th><th>${t('spin.col_tile_id')}</th><th>${t('spin.col_ways')}</th><th>${t('spin.col_ways_mult')}</th><th>${t('spin.col_simple_lines')}</th><th>${t('spin.col_win')}</th></tr>`
-        : `<tr><th>${t('spin.col_line_id')}</th><th>${t('spin.col_match')}</th><th>${t('spin.col_line_size')}</th><th>${t('spin.col_start_reel')}</th><th>${t('spin.col_tile_id')}</th><th>${t('spin.col_line_def')}</th><th>${t('spin.col_line_sym')}</th><th>${t('spin.col_multiplier')}</th><th>${t('spin.col_win')}</th></tr>`;
+        }).join('');
+      } else {
+        headers = `<tr><th>${t('spin.col_line_id')}</th><th>${t('spin.col_match')}</th><th>${t('spin.col_line_size')}</th><th>${t('spin.col_start_reel')}</th><th>${t('spin.col_tile_id')}</th><th>${t('spin.col_line_def')}</th><th>${t('spin.col_line_sym')}</th><th>${t('spin.col_multiplier')}</th><th>${t('spin.col_win')}</th></tr>`;
+        rows = spin.payoutData.flatMap(wrapper => {
+          return (wrapper.lines || []).map(e => {
+            const lineDef    = e.lineDefinition ? `[${e.lineDefinition.join(', ')}]` : '—';
+            const lineSymbols = e.lineSymbols   ? `[${e.lineSymbols.join(', ')}]`   : '—';
+            return `<tr>
+              <td>${e.lineId}</td>
+              <td>${e.matchType}</td>
+              <td>${e.lineSize}</td>
+              <td>${e.lineStart}</td>
+              <td>${e.payoutSymbolId}</td>
+              <td>${lineDef}</td>
+              <td>${lineSymbols}</td>
+              <td>${e.lineMultiplier}</td>
+              <td style="color:var(--success);font-weight:700">${e.winAmount.toFixed(2)}</td>
+            </tr>`;
+          });
+        }).join('');
+      }
       payoutHtml = `
         <table class="spin-payout-table">
           <thead>${headers}</thead>

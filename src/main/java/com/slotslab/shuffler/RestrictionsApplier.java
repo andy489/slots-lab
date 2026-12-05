@@ -1,6 +1,7 @@
 package com.slotslab.shuffler;
 
 import com.slotslab.reel.Restriction;
+import com.slotslab.reel.SymbolStack;
 import com.slotslab.rng.RNG;
 
 import java.util.Collection;
@@ -15,9 +16,9 @@ public class RestrictionsApplier {
     private static final RNG rng = new RNG();
 
     public static LinkedList<Integer> get(final Map<Integer, Integer> tilesCnt, final Restriction restriction) {
-        List<Integer> stackSizes  = restriction.stacks();
-        List<Double>  stackChances = restriction.chances();
-        int           distance    = restriction.distance();
+        List<Integer> defaultStackSizes   = restriction.stacks();
+        List<Double>  defaultStackChances = restriction.chances();
+        int           defaultDistance     = restriction.distance();
 
         LinkedList<Integer> res = new LinkedList<>();
         Map<Integer, Integer> forbiddenByDist = new TreeMap<>();
@@ -37,6 +38,10 @@ public class RestrictionsApplier {
                 tilesCnt.remove(tileToPlace);
                 continue;
             }
+
+            List<Integer> stackSizes   = resolveStackSizes(restriction, tileToPlace, defaultStackSizes);
+            List<Double>  stackChances = resolveStackChances(restriction, tileToPlace, defaultStackChances);
+            int           distance     = resolveDistance(restriction, tileToPlace, defaultDistance);
 
             int currStackSz = rng.getWeightedRand(stackSizes, stackChances);
             int repetitions = Math.min(currStackSz, currCntTile);
@@ -66,8 +71,8 @@ public class RestrictionsApplier {
         }
 
         int tryCnt = 0;
-        while (!validateNoHeadTailConflicts(res, distance)) {
-            tryToFixHeadTailConflicts(res, distance);
+        while (!validateNoHeadTailConflicts(res, defaultDistance)) {
+            tryToFixHeadTailConflicts(res, defaultDistance);
             if (++tryCnt > 1_000) return null;
         }
         return res;
@@ -117,6 +122,43 @@ public class RestrictionsApplier {
             }
         }
         return true;
+    }
+
+    // ── Per-symbol restriction overrides (symbolStacks) ──
+    // When a restriction declares symbolStacks, a symbol listed there uses its own
+    // stackSizes / stackChances / minDistance; otherwise the restriction defaults apply.
+
+    private static List<Integer> resolveStackSizes(Restriction restriction, int symbolId, List<Integer> defaultSizes) {
+        if (restriction.symbolStacks() != null) {
+            for (SymbolStack ss : restriction.symbolStacks()) {
+                if (ss.symbolIds() != null && ss.symbolIds().contains(symbolId) && ss.stackSizes() != null) {
+                    return ss.stackSizes();
+                }
+            }
+        }
+        return defaultSizes;
+    }
+
+    private static List<Double> resolveStackChances(Restriction restriction, int symbolId, List<Double> defaultChances) {
+        if (restriction.symbolStacks() != null) {
+            for (SymbolStack ss : restriction.symbolStacks()) {
+                if (ss.symbolIds() != null && ss.symbolIds().contains(symbolId) && ss.stackChances() != null) {
+                    return ss.stackChances();
+                }
+            }
+        }
+        return defaultChances;
+    }
+
+    private static int resolveDistance(Restriction restriction, int symbolId, int defaultDistance) {
+        if (restriction.symbolStacks() != null) {
+            for (SymbolStack ss : restriction.symbolStacks()) {
+                if (ss.symbolIds() != null && ss.symbolIds().contains(symbolId) && ss.minDistance() != null) {
+                    return ss.minDistance();
+                }
+            }
+        }
+        return defaultDistance;
     }
 
     private static void actualizeForbiddenSet(Map<Integer, Integer> forbidden, int repetitions, int tile) {

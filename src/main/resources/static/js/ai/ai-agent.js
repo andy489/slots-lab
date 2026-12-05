@@ -385,7 +385,9 @@ function validateAiRequest() {
     errors.push(markError(sprDEl, 'Syms per Reel Delta must be ≥ 0 and < Symbols per Reel'));
   if (!mmEl.value.trim() || isNaN(mm) || mm < 1 || mm > 20)
     errors.push(markError(mmEl, 'Min Match must be between 1 and 20'));
-  if (!isNaN(w) && !isNaN(mm) && mm > w)
+  const _aiStrat = stratEl ? stratEl.value : '';
+  const _aiIsScreenWide = _aiStrat === 'SCATTERS' || _aiStrat === 'CLUSTERS';
+  if (!isNaN(w) && !isNaN(mm) && !_aiIsScreenWide && mm > w)
     errors.push(markError(mmEl, 'Min Match cannot exceed Width (' + w + ')'));
   if (!miEl.value.trim() || isNaN(mi) || mi < 1 || mi > 50)
     errors.push(markError(miEl, 'Max Iterations must be between 1 and 50'));

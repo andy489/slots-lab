@@ -252,7 +252,10 @@ public class RtpSimulationService {
         if (sw < 1) throw new IllegalArgumentException("screenWidth must be >= 1");
         if (sh < 1) throw new IllegalArgumentException("screenHeight must be >= 1");
         if (req.minMatch() < 1) throw new IllegalArgumentException("minMatch must be >= 1");
-        if (req.minMatch() > sw) throw new IllegalArgumentException("minMatch (" + req.minMatch() + ") cannot exceed screenWidth (" + sw + ")");
+        boolean isScreenWideStrategy = req.strategy() == PayoutStrategyType.SCATTERS
+                || req.strategy() == PayoutStrategyType.CLUSTERS;
+        if (!isScreenWideStrategy && req.minMatch() > sw)
+            throw new IllegalArgumentException("minMatch (" + req.minMatch() + ") cannot exceed screenWidth (" + sw + ")");
 
         double bet = req.betSize();
         if (bet < 0.1 || bet > 200.0)

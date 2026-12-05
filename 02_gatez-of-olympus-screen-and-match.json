@@ -1,0 +1,14 @@
+{
+  "screen": { "cols": 6, "rows": 5},
+  "minMatch": 8,
+  "lineDefinitions": [],
+  "contactsIntervalSets": [
+    {
+      "name": "int-set-1",
+      "intervals": [
+        { "from": 8, "to": 9}, { "from": 10, "to": 11},
+        { "from": 12, "to": 15}, { "from": 16, "to": 30}
+      ]
+    }
+  ]
+}

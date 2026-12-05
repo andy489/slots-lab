@@ -198,18 +198,33 @@ function collectRtpRequest() {
   const _swEl = document.getElementById('rtp-screen-width');
   const _shEl = document.getElementById('rtp-screen-height');
   const _mmEl = document.getElementById('rtp-min-match');
-  const screenWidth  = parseInt(_swEl.value  || _swEl.placeholder);
-  const screenHeight = parseInt(_shEl.value  || _shEl.placeholder);
-  const minMatch     = parseInt(_mmEl.value  || _mmEl.placeholder);
+  let screenWidth  = parseInt(_swEl.value  || _swEl.placeholder);
+  let screenHeight = parseInt(_shEl.value  || _shEl.placeholder);
+  let minMatch     = parseInt(_mmEl.value  || _mmEl.placeholder);
+  let _simJsonParsed = null;
+  if (_rtpSimJsonMode && _rtpSimJsonCm) {
+    try {
+      _simJsonParsed = JSON.parse(_rtpSimJsonCm.getValue());
+      if (_simJsonParsed.screen) {
+        const c = _simJsonParsed.screen.cols ?? _simJsonParsed.screen.width;
+        const r = _simJsonParsed.screen.rows ?? _simJsonParsed.screen.height;
+        if (c != null) screenWidth  = parseInt(c);
+        if (r != null) screenHeight = parseInt(r);
+      }
+      if (_simJsonParsed.minMatch != null) minMatch = parseInt(_simJsonParsed.minMatch);
+    } catch(e) {
+      errors.push('Screen/Match JSON parse error: ' + e.message);
+    }
+  }
   if (isNaN(screenWidth)  || screenWidth  < 1) errors.push(t('rtp.width_gte1'));
   if (isNaN(screenHeight) || screenHeight < 1) errors.push(t('rtp.height_gte1'));
   if (isNaN(minMatch) || minMatch < 1) errors.push(t('rtp.min_match_gte1'));
-  if (!isNaN(minMatch) && !isNaN(screenWidth) && minMatch > screenWidth)
-    errors.push(t('rtp.min_match_exceeds'));
-
   const lineRows = document.querySelectorAll('.rtp-line-row');
   const _strategyForLineCheck = document.getElementById('rtp-strategy').value;
   const isWays = _strategyForLineCheck === 'WAYS' || _strategyForLineCheck === 'MEGAWAYS' || _strategyForLineCheck === 'SCATTERS' || _strategyForLineCheck === 'CLUSTERS';
+  const _isScreenWideStrategy = _strategyForLineCheck === 'SCATTERS' || _strategyForLineCheck === 'CLUSTERS';
+  if (!isNaN(minMatch) && !isNaN(screenWidth) && !isNaN(screenHeight) && !_isScreenWideStrategy && minMatch > screenWidth)
+    errors.push(t('rtp.min_match_exceeds'));
   if (!isWays && lineRows.length === 0) errors.push(t('rtp.at_least_one_line'));
   const lineDefinitions = [];
   const parsedLines = [];
@@ -333,12 +348,13 @@ function collectRtpRequest() {
     errors.push(t('rtp.bet_multiple'));
 
   let contactsIntervalSets = null;
-  if (strategy === 'SCATTERS') {
+  if (_rtpSimJsonMode && _simJsonParsed && _simJsonParsed.contactsIntervalSets) {
+    contactsIntervalSets = _simJsonParsed.contactsIntervalSets;
+  } else if (strategy === 'SCATTERS') {
     const sc = collectContactsIntervalSets();
     sc.errors.forEach(e => errors.push(e));
     contactsIntervalSets = sc.contactsIntervalSets;
-  }
-  if (strategy === 'CLUSTERS') {
+  } else if (strategy === 'CLUSTERS') {
     const sc = collectClustersIntervalSets();
     sc.errors.forEach(e => errors.push(e));
     contactsIntervalSets = sc.contactsIntervalSets;
@@ -832,6 +848,18 @@ function _buildRtpSimConfigFromForm() {
     lineDefinitions,
   };
 
+  // Preserve interval sets so they survive the round-trip through the JSON editor
+  const strategy = document.getElementById('rtp-strategy')?.value;
+  if (strategy === 'SCATTERS') {
+    const sc = collectContactsIntervalSets();
+    if (sc.contactsIntervalSets && sc.contactsIntervalSets.length > 0)
+      cfg.contactsIntervalSets = sc.contactsIntervalSets;
+  } else if (strategy === 'CLUSTERS') {
+    const sc = collectClustersIntervalSets();
+    if (sc.contactsIntervalSets && sc.contactsIntervalSets.length > 0)
+      cfg.contactsIntervalSets = sc.contactsIntervalSets;
+  }
+
   return cfg;
 }
 
@@ -1151,6 +1179,8 @@ function toggleRtpSymJsonMode() {
             wildMultipliersAggregations: parsed.wildMultipliersAggregations || {},
             minMatch: parseInt((mEl && (mEl.value || mEl.placeholder)) || 3),
             screenWidth: null,  // let paytable key range determine maxCount, not screen width
+            paytableType: parsed.paytableType || null,
+            strategy: document.getElementById('rtp-strategy')?.value || null,
           });
           document.getElementById('rtp-symbol-rows').innerHTML = '';
           _symRowCounter = 0;
@@ -1161,6 +1191,10 @@ function toggleRtpSymJsonMode() {
             onSymbolTypeChange(typeSel);
             if (sym.type !== 'SCATTER') {
               row.querySelector('.rtp-paytable-input').value = (sym.paytable || []).join(', ');
+            }
+            if (sym.contactsIntervalSetName) {
+              const setSel = row.querySelector('.rtp-interval-set-sel');
+              if (setSel) setSel.value = sym.contactsIntervalSetName;
             }
             if (sym.type === 'WILD') {
               const aggSel = row.querySelector('.rtp-wild-agg');
@@ -1239,7 +1273,13 @@ function _normalizeRtpPayload(p) {
       if (!entry) return [];
       if (Array.isArray(entry)) return entry.map(Number);  // STRICT: already a flat array
       if (typeof entry === 'object') {
-        // INTERVAL_BASED: {count: mult} — convert to dense array from minMatch
+        const isScatterStrat = p.strategy === 'SCATTERS' || p.strategy === 'CLUSTERS';
+        if (isScatterStrat || p.paytableType === 'INTERVAL_BASED') {
+          // For scatter/cluster strategies the {count: mult} map has one entry per interval bucket.
+          // Extract values sorted by key — do NOT expand into a dense array from minMatch.
+          return Object.keys(entry).map(Number).sort((a, b) => a - b).map(k => Number(entry[k]));
+        }
+        // INTERVAL_BASED for line strategies: convert to dense array from minMatch
         const maxCount = screenWidth || Math.max(...Object.keys(entry).map(Number));
         const arr = [];
         for (let c = minMatch; c <= maxCount; c++) {
